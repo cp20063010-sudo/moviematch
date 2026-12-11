@@ -1,30 +1,197 @@
 {% extends "base.html" %}
-{% block title %}Goi y cho {{ movie.title }}{% endblock %}
+{% block title %}Gợi ý cho {{ movie.title }} — MovieMatch Studio{% endblock %}
+{% block page_id %}detail{% endblock %}
+
 {% block content %}
-<a class="back" href="/">&larr; Tim phim khac</a>
-<section class="selected">
-  <p class="eyebrow">PHIM DA CHON</p>
-  <h1>{{ movie.title }}</h1>
-  <p>{{ movie.genres | replace('|', ' / ') }}</p>
+<div class="detail-breadcrumb">
+  <a class="back-link" href="/">&larr; Quay lại Khám phá</a>
+  <span class="crumb-sep">/</span>
+  <span class="crumb-current">Chi tiết &amp; Mạng gợi ý</span>
+</div>
+
+<!-- Cinematic Selected Movie Hero -->
+<section class="movie-hero surface-card" id="detailHero">
+  <div class="hero-poster-col">
+    <div class="poster-art poster-art-lg" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}">
+      <span class="poster-year">{{ movie.year or 'Film' }}</span>
+      <span class="poster-rating">&#9733; {{ "%.2f" | format(movie.average_rating) }}</span>
+      <div class="poster-monogram" aria-hidden="true">{{ movie.title[:2] | upper }}</div>
+      <span class="poster-genre-label">{{ movie.genre_list[0] if movie.genre_list else 'Cinema' }}</span>
+    </div>
+  </div>
+
+  <div class="hero-info-col">
+    <div class="genre-chip-row">
+      {% for g in movie.genre_list %}
+      <span class="info-chip">{{ g }}</span>
+      {% else %}
+      <span class="info-chip">Chưa phân thể loại</span>
+      {% endfor %}
+    </div>
+
+    <h1>{{ movie.title }}</h1>
+
+    <div class="detail-metrics-row">
+      <div class="detail-metric">
+        <span class="detail-metric-label">Điểm trung bình</span>
+        <strong class="detail-metric-value">&#9733; {{ "%.2f" | format(movie.average_rating) }} <small>/ 5.0</small></strong>
+      </div>
+      <div class="detail-metric">
+        <span class="detail-metric-label">Lượt đánh giá</span>
+        <strong class="detail-metric-value">{{ "{:,}".format(movie.rating_count) }}</strong>
+      </div>
+      <div class="detail-metric">
+        <span class="detail-metric-label">Năm phát hành</span>
+        <strong class="detail-metric-value">{{ movie.year or 'N/A' }}</strong>
+      </div>
+      <div class="detail-metric">
+        <span class="detail-metric-label">Phim tương tự</span>
+        <strong class="detail-metric-value">{{ recommendations|length }}</strong>
+      </div>
+    </div>
+
+    <div class="detail-actions">
+      <button type="button" class="btn-primary" id="detailAddMixerBtn" data-movie-id="{{ movie.movie_id }}">
+        + Thêm vào Trộn gu AI
+      </button>
+      <button type="button" class="btn-secondary" id="detailWatchlistBtn" data-movie-id="{{ movie.movie_id }}">
+        &#9734; Lưu vào Tủ phim
+      </button>
+      <button type="button" class="btn-secondary" id="detailCompareBtn" data-movie-id="{{ movie.movie_id }}">
+        So sánh DNA phim này
+      </button>
+      <button type="button" class="btn-ghost" id="detailShareBtn">
+        Sao chép link
+      </button>
+    </div>
+  </div>
 </section>
 
-<h2>Phim tuong tu</h2>
-{% if recommendations %}
-<div class="grid">
-  {% for item in recommendations %}
-  <article class="card">
-    <span class="rank">#{{ item.rank }}</span>
-    <h3>{{ item.title }}</h3>
-    <p>{{ item.genres | replace('|', ' / ') }}</p>
-    <small>
-      Tuong dong {{ "%.3f" | format(item.similarity) }} /
-      {{ item.common_raters }} nguoi danh gia chung /
-      {{ "%.2f" | format(item.average_rating) }}/5
-    </small>
-  </article>
-  {% endfor %}
+{% if fallback_used %}
+<div class="fallback-banner">
+  <div>
+    <strong>Chế độ Cold-Start Fallback đang bật:</strong>
+    Bộ phim này có ít hơn 10 lượt đánh giá trong MovieLens nên chưa có trong ma trận <em>Adjusted Cosine</em>.
+    Hệ thống tự động đề xuất các phim chất lượng cao có cùng tổ hợp thể loại và điểm <em>Bayesian Weighted Rating</em> tốt nhất.
+  </div>
 </div>
-{% else %}
-<p>Phim nay chua co du du lieu de tao goi y dang tin cay.</p>
 {% endif %}
+
+<!-- View Switcher + Filter Controls -->
+<section class="detail-controls-bar">
+  <div class="sub-tabs" role="tablist" aria-label="Chế độ xem phim tương tự">
+    <button type="button" class="sub-tab-btn active" data-detail-view="list" role="tab" aria-selected="true">
+      Danh sách thẻ ({{ recommendations|length }})
+    </button>
+    <button type="button" class="sub-tab-btn" data-detail-view="graph" role="tab" aria-selected="false">
+      Bản đồ Mạng Tương Đồng
+    </button>
+  </div>
+
+  {% if recommendations %}
+  <div class="detail-filter-tools">
+    <select id="detailGenreFilter" class="select-input" aria-label="Lọc kết quả gợi ý theo thể loại">
+      <option value="">Tất cả thể loại ({{ recommendations|length }})</option>
+      {% for g in rec_genres %}
+      <option value="{{ g }}">{{ g }}</option>
+      {% endfor %}
+    </select>
+
+    <select id="detailSortSelect" class="select-input" aria-label="Sắp xếp kết quả gợi ý">
+      <option value="rank">Mặc định (Độ tương đồng)</option>
+      <option value="common">Nhiều người đánh giá chung nhất</option>
+      <option value="rating">Điểm trung bình cao nhất</option>
+      <option value="year">Mới nhất trước</option>
+    </select>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Sub-View 1: Recommendation Cards Grid -->
+<section class="detail-view active" id="detailViewList">
+  {% if recommendations %}
+  <div class="rec-grid" id="detailRecGrid">
+    {% for item in recommendations %}
+    <article
+      class="movie-card rec-card"
+      data-movie-id="{{ item.movie_id }}"
+      data-title="{{ item.title }}"
+      data-genres="{{ item.genres }}"
+      data-rating="{{ item.average_rating }}"
+      data-count="{{ item.rating_count }}"
+      data-similarity="{{ item.similarity }}"
+      data-common="{{ item.common_raters }}"
+      data-rank="{{ item.rank }}"
+      data-year="{{ item.year or 0 }}"
+    >
+      <a class="poster-link" href="/recommendations/{{ item.movie_id }}">
+        <div class="poster-art" data-primary-genre="{{ item.genre_list[0] if item.genre_list else 'Drama' }}">
+          <span class="poster-rank">#{{ item.rank }}</span>
+          <span class="poster-rating">&#9733; {{ "%.2f" | format(item.average_rating) }}</span>
+          <div class="poster-monogram" aria-hidden="true">{{ item.title[:2] | upper }}</div>
+          <span class="poster-genre-label">{{ item.year or (item.genre_list[0] if item.genre_list else 'Film') }}</span>
+        </div>
+        <div class="card-body">
+          <h3 class="card-title">{{ item.title }}</h3>
+          <p class="card-genres">{{ item.genres | replace('|', ' · ') }}</p>
+
+          <div class="sim-bar-wrap">
+            <div class="sim-bar-head">
+              <span>{% if fallback_used %}Độ hợp thể loại{% else %}Tương đồng{% endif %}</span>
+              <strong class="mono-accent">{{ "%.1f" | format(item.similarity * 100) }}%</strong>
+            </div>
+            <div class="sim-bar-track">
+              <div class="sim-bar-fill" style="width: {{ [100, (item.similarity * 100)|round(1)] | min }}%"></div>
+            </div>
+          </div>
+
+          <div class="card-meta">
+            <span class="mono-stat">
+              {% if fallback_used %}
+                {{ item.rating_count }} lượt
+              {% else %}
+                {{ item.common_raters }} chung &middot; {{ "%.3f" | format(item.similarity) }}
+              {% endif %}
+            </span>
+            <span class="card-cta">Xem tiếp &rarr;</span>
+          </div>
+        </div>
+      </a>
+      <div class="card-quick-actions">
+        <button type="button" class="quick-btn" data-action="add-mixer" data-movie-id="{{ item.movie_id }}">+ Trộn gu</button>
+        <button type="button" class="quick-btn" data-action="toggle-watchlist" data-movie-id="{{ item.movie_id }}">&#9734; Lưu</button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h3>Phim này chưa đủ dữ liệu để tạo gợi ý</h3>
+    <p>Phim chưa có đủ đánh giá và cũng không có nhãn thể loại để gợi ý dự phòng.</p>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Sub-View 2: Interactive SVG Similarity Constellation Graph -->
+<section class="detail-view" id="detailViewGraph">
+  <article class="surface-card graph-panel">
+    <div class="card-header-row">
+      <div>
+        <h2>Bản đồ chòm sao tương đồng — {{ movie.title }}</h2>
+        <p class="muted-small">
+          Càng gần tâm = độ tương đồng càng cao. Di chuột vào từng điểm để xem chi tiết, <strong>bấm vào bất kỳ phim nào để nhảy sang khám phá tiếp</strong>.
+        </p>
+      </div>
+      <span class="count-pill">{{ [recommendations|length, 16] | min }} nút kết nối</span>
+    </div>
+    <div class="constellation-stage" id="constellationStage">
+      <svg id="constellationSvg" viewBox="0 0 920 520" role="img" aria-label="Biểu đồ mạng lưới phim tương tự"></svg>
+      <div class="graph-tooltip hidden" id="graphTooltip"></div>
+    </div>
+  </article>
+</section>
+
+<script id="recPageData" type="application/json">
+{{ {"movie": movie, "recommendations": recommendations, "fallback_used": fallback_used} | tojson }}
+</script>
 {% endblock %}

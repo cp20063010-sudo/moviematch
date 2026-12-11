@@ -1,32 +1,432 @@
 {% extends "base.html" %}
-{% block title %}Tim phim - MovieMatch{% endblock %}
+{% block title %}{% if query %}Tìm "{{ query }}" — MovieMatch Studio{% else %}MovieMatch Studio — Khám Phá &amp; Gợi Ý Phim Thông Minh{% endif %}{% endblock %}
+{% block page_id %}home{% endblock %}
+
 {% block content %}
-<section class="hero">
-  <p class="eyebrow">MOVIELENS RECOMMENDER</p>
-  <h1>Tim mot bo phim ban thich</h1>
-  <p>Chon mot phim de xem cac phim co mau danh gia tuong tu.</p>
-  <form class="search" method="get" action="/">
-    <input name="q" value="{{ query }}" placeholder="Vi du: Toy Story" required>
-    <button type="submit">Tim phim</button>
-  </form>
+<!-- ======================================================================
+     TAB 1: KHÁM PHÁ & TÌM KIẾM
+     ====================================================================== -->
+<section class="tab-panel active" id="panel-discover" data-tab-panel="discover" role="tabpanel">
+  <div class="hero-cinema">
+    <div class="hero-copy">
+      <h1>Tìm bộ phim tiếp theo hợp gu với bạn</h1>
+      <p class="hero-lead">
+        Khám phá kho <strong>{{ "{:,}".format(total_movies) }}</strong> bộ phim MovieLens bằng thuật toán
+        <em>Adjusted Cosine</em> kết hợp <em>Significance Weighting</em> — chọn một phim để xem mạng gợi ý,
+        hoặc trộn nhiều phim yêu thích cùng lúc.
+      </p>
+
+      <form class="hero-search-form" id="discoverSearchForm" method="get" action="/">
+        <div class="search-field-wrap">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            id="discoverSearchInput"
+            name="q"
+            value="{{ query }}"
+            placeholder="Nhập tên phim... Ví dụ: Toy Story, Inception, Matrix, Dark Knight"
+            autocomplete="off"
+            aria-label="Tìm tên phim"
+          />
+          <button type="button" class="search-clear hidden" id="discoverClearBtn" aria-label="Xóa từ khóa">&times;</button>
+          <div class="autocomplete-menu hidden" id="discoverAutocomplete" role="listbox"></div>
+        </div>
+        <button type="submit" class="btn-primary">Tìm phim</button>
+      </form>
+
+      <div class="quick-prompts" aria-label="Gợi ý tìm nhanh">
+        <span class="prompt-label">Tìm nhanh:</span>
+        <button type="button" class="prompt-chip" data-quick-search="Toy Story">Toy Story</button>
+        <button type="button" class="prompt-chip" data-quick-search="Matrix">The Matrix</button>
+        <button type="button" class="prompt-chip" data-quick-search="Inception">Inception</button>
+        <button type="button" class="prompt-chip" data-quick-search="Interstellar">Interstellar</button>
+        <button type="button" class="prompt-chip" data-quick-search="Spirited Away">Spirited Away</button>
+        <button type="button" class="prompt-chip" data-quick-search="Godfather">Godfather</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart Filter Toolbar -->
+  <div class="filter-toolbar">
+    <div class="genre-strip" id="discoverGenreStrip" aria-label="Lọc theo thể loại">
+      <button type="button" class="genre-pill active" data-genre="">Tất cả thể loại</button>
+      {% for g in genres[:12] %}
+      <button type="button" class="genre-pill" data-genre="{{ g }}">{{ g }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="filter-controls">
+      <select id="discoverDecadeSelect" class="select-input" aria-label="Lọc theo thập kỷ">
+        <option value="">Mọi thập kỷ</option>
+        <option value="2010s">Thập niên 2010s</option>
+        <option value="2000s">Thập niên 2000s</option>
+        <option value="1990s">Thập niên 1990s</option>
+        <option value="1980s">Thập niên 1980s</option>
+        <option value="classic">Kinh điển (&lt; 1980)</option>
+      </select>
+
+      <select id="discoverSortSelect" class="select-input" aria-label="Sắp xếp phim">
+        <option value="popular">Phổ biến nhất</option>
+        <option value="top_rated">Điểm cao nhất (IMDb Weighted)</option>
+        <option value="hidden_gems">Viên ngọc ẩn (Hidden Gems)</option>
+        <option value="newest">Mới nhất trước</option>
+        <option value="random">Xáo trộn ngẫu nhiên</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Results Header -->
+  <div class="section-head">
+    <div>
+      <h2 id="discoverHeading">
+        {% if query %}Kết quả cho &ldquo;{{ query }}&rdquo;{% else %}Phim nổi bật được đánh giá nhiều nhất{% endif %}
+      </h2>
+      <p class="section-sub" id="discoverSubheading">
+        {% if query %}Tìm thấy {{ movies|length }} bộ phim khớp tiêu đề{% else %}Chọn một bộ phim để xem mạng gợi ý tương đồng hoặc bấm &ldquo;+ Trộn gu&rdquo; để kết hợp nhiều phim{% endif %}
+      </p>
+    </div>
+    <span class="count-pill" id="discoverCountPill">
+      {% if query %}{{ movies|length }} phim{% else %}{{ featured|length }} phim{% endif %}
+    </span>
+  </div>
+
+  <!-- Movie Grid (Server-Rendered Initial Content + Hydrated Live Filtering) -->
+  <div class="movie-grid" id="discoverGrid">
+    {% set initial_list = movies if query else featured %}
+    {% if initial_list %}
+      {% for movie in initial_list %}
+      <article class="movie-card" data-movie-id="{{ movie.movie_id }}" data-title="{{ movie.title }}" data-genres="{{ movie.genres }}" data-rating="{{ movie.average_rating }}" data-count="{{ movie.rating_count }}">
+        <a class="poster-link" href="/recommendations/{{ movie.movie_id }}">
+          <div class="poster-art" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}">
+            <span class="poster-year">{{ movie.year or 'Film' }}</span>
+            <span class="poster-rating">&#9733; {{ "%.2f" | format(movie.average_rating) }}</span>
+            <div class="poster-monogram" aria-hidden="true">{{ movie.title[:2] | upper }}</div>
+            <span class="poster-genre-label">{{ movie.genre_list[0] if movie.genre_list else 'Cinema' }}</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">{{ movie.title }}</h3>
+            <p class="card-genres">{{ movie.genres | replace('|', ' · ') }}</p>
+            <div class="card-meta">
+              <span class="mono-stat">{{ movie.rating_count }} lượt</span>
+              <span class="card-cta">Xem gợi ý &rarr;</span>
+            </div>
+          </div>
+        </a>
+        <div class="card-quick-actions">
+          <button type="button" class="quick-btn" data-action="add-mixer" data-movie-id="{{ movie.movie_id }}" title="Thêm vào bộ Trộn gu AI">+ Trộn gu</button>
+          <button type="button" class="quick-btn" data-action="toggle-watchlist" data-movie-id="{{ movie.movie_id }}" title="Lưu vào Tủ phim">&#9734; Lưu</button>
+        </div>
+      </article>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <h3>Không tìm thấy phim phù hợp</h3>
+        <p>Thử từ khóa tiếng Anh ngắn hơn (ví dụ <code>Star Wars</code>, <code>Batman</code>, <code>Shrek</code>) hoặc xóa bộ lọc.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="load-more-wrap hidden" id="discoverLoadMoreWrap">
+    <button type="button" class="btn-secondary" id="discoverLoadMoreBtn">Tải thêm phim</button>
+  </div>
 </section>
 
-{% if query %}
-<section>
-  <h2>Ket qua cho &ldquo;{{ query }}&rdquo;</h2>
-  {% if movies %}
-  <div class="grid">
-    {% for movie in movies %}
-    <a class="card" href="/recommendations/{{ movie.movie_id }}">
-      <h3>{{ movie.title }}</h3>
-      <p>{{ movie.genres | replace('|', ' / ') }}</p>
-      <small>{{ "%.2f" | format(movie.average_rating) }}/5 / {{ movie.rating_count }} luot</small>
-    </a>
-    {% endfor %}
+<!-- ======================================================================
+     TAB 2: TRỘN GU ĐA PHIM (MULTI-MOVIE TASTE MIXER)
+     ====================================================================== -->
+<section class="tab-panel" id="panel-mixer" data-tab-panel="mixer" role="tabpanel">
+  <div class="panel-intro">
+    <div>
+      <h1>Trộn gu AI từ nhiều bộ phim yêu thích</h1>
+      <p class="section-sub">
+        Chọn <strong>2 đến 5 bộ phim</strong> bạn yêu thích và kéo thanh trọng số mức độ ưu tiên.
+        Hệ thống tổng hợp điểm <em>Adjusted Cosine</em> đa hạt giống kèm điểm thưởng đồng thuận để tìm ra phim hợp gu tổng hợp nhất.
+      </p>
+    </div>
+    <div class="preset-row" aria-label="Bộ gu mẫu gợi ý nhanh">
+      <span class="prompt-label">Thử nhanh:</span>
+      <button type="button" class="prompt-chip" data-mixer-preset="pixar">Hoạt hình Pixar</button>
+      <button type="button" class="prompt-chip" data-mixer-preset="scifi">Sci-Fi Hack não</button>
+      <button type="button" class="prompt-chip" data-mixer-preset="thriller">Tâm lý &amp; Hình sự</button>
+      <button type="button" class="prompt-chip" data-mixer-preset="fantasy">Phiêu lưu Sử thi</button>
+    </div>
   </div>
-  {% else %}
-  <p>Khong tim thay phim phu hop.</p>
-  {% endif %}
+
+  <div class="mixer-layout">
+    <aside class="surface-card mixer-sidebar">
+      <div class="card-header-row">
+        <div>
+          <h2>Phim gốc của bạn</h2>
+          <p class="muted-small" id="mixerSeedCounter">0 / 5 phim đã chọn</p>
+        </div>
+        <button type="button" class="btn-text-danger" id="mixerClearAllBtn">Xóa hết</button>
+      </div>
+
+      <div class="search-field-wrap compact-search">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input
+          type="search"
+          id="mixerSearchInput"
+          placeholder="Tìm &amp; thêm phim gốc (tối đa 5)..."
+          autocomplete="off"
+        />
+        <div class="autocomplete-menu hidden" id="mixerAutocomplete" role="listbox"></div>
+      </div>
+
+      <div class="seed-list" id="mixerSeedList">
+        <div class="empty-mini">
+          Chưa có phim gốc nào. Tìm tên phim ở ô trên, bấm <strong>+ Trộn gu</strong> ở tab Khám phá, hoặc chọn một bộ gu mẫu phía trên!
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary btn-full" id="runMixerBtn" disabled>
+        Tạo danh sách gợi ý phối trộn
+      </button>
+    </aside>
+
+    <div class="mixer-results-col">
+      <div class="section-head compact-head">
+        <div>
+          <h2 id="mixerResultTitle">Kết quả gợi ý phối trộn</h2>
+          <p class="section-sub" id="mixerResultSub">Phim khớp với nhiều phim gốc cùng lúc sẽ được đẩy lên đầu bảng kèm chi tiết từng liên kết.</p>
+        </div>
+        <span class="count-pill" id="mixerResultCount">0 gợi ý</span>
+      </div>
+
+      <div class="mixer-grid" id="mixerResultGrid">
+        <div class="empty-state">
+          <h3>Sẵn sàng trộn gu điện ảnh</h3>
+          <p>Thêm ít nhất 1 phim gốc (tốt nhất từ 2–4 phim) ở cột bên trái rồi bấm <strong>Tạo danh sách gợi ý phối trộn</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
-{% endif %}
+
+<!-- ======================================================================
+     TAB 3: SO SÁNH DNA 2 BỘ PHIM
+     ====================================================================== -->
+<section class="tab-panel" id="panel-compare" data-tab-panel="compare" role="tabpanel">
+  <div class="panel-intro">
+    <div>
+      <h1>So sánh DNA &amp; Phim cầu nối</h1>
+      <p class="section-sub">
+        Chọn 2 bộ phim bất kỳ để kiểm tra liên kết trực tiếp trong ma trận <em>Adjusted Cosine</em>,
+        độ giao nhau thể loại và phát hiện những <strong>bộ phim cầu nối</strong> cùng giống cả hai.
+      </p>
+    </div>
+    <div class="preset-row">
+      <span class="prompt-label">Cặp kinh điển:</span>
+      <button type="button" class="prompt-chip" data-compare-preset="1,3114">Toy Story vs Toy Story 2</button>
+      <button type="button" class="prompt-chip" data-compare-preset="2571,79132">The Matrix vs Inception</button>
+      <button type="button" class="prompt-chip" data-compare-preset="318,296">Shawshank vs Pulp Fiction</button>
+    </div>
+  </div>
+
+  <div class="compare-picker-bar surface-card">
+    <div class="picker-slot">
+      <label for="compareInputA">Bộ phim A</label>
+      <div class="search-field-wrap">
+        <input type="search" id="compareInputA" placeholder="Tìm phim thứ nhất..." autocomplete="off" />
+        <div class="autocomplete-menu hidden" id="compareAutoA" role="listbox"></div>
+      </div>
+      <div class="selected-pill-slot" id="comparePickedA">Chưa chọn phim A</div>
+    </div>
+
+    <div class="compare-vs" aria-hidden="true">VS</div>
+
+    <div class="picker-slot">
+      <label for="compareInputB">Bộ phim B</label>
+      <div class="search-field-wrap">
+        <input type="search" id="compareInputB" placeholder="Tìm phim thứ hai..." autocomplete="off" />
+        <div class="autocomplete-menu hidden" id="compareAutoB" role="listbox"></div>
+      </div>
+      <div class="selected-pill-slot" id="comparePickedB">Chưa chọn phim B</div>
+    </div>
+
+    <button type="button" class="btn-primary compare-submit" id="runCompareBtn" disabled>Phân tích ngay</button>
+  </div>
+
+  <div id="compareResultArea">
+    <div class="empty-state">
+      <h3>Chọn 2 bộ phim để bắt đầu đối chiếu</h3>
+      <p>Bạn có thể chọn nhanh một cặp kinh điển ở góc trên hoặc tự gõ tìm 2 bộ phim bất kỳ.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================================
+     TAB 4: THỐNG KÊ DATASET & THUẬT TOÁN
+     ====================================================================== -->
+<section class="tab-panel" id="panel-stats" data-tab-panel="stats" role="tabpanel">
+  <div class="panel-intro">
+    <div>
+      <h1>Thống kê MovieLens &amp; Phòng Lab Thuật Toán</h1>
+      <p class="section-sub">
+        Số liệu tổng hợp trực tiếp từ cơ sở dữ liệu PostgreSQL đang vận hành và minh họa trực quan cơ chế gợi ý <em>Item&ndash;Item Collaborative Filtering</em>.
+      </p>
+    </div>
+    <button type="button" class="btn-secondary" id="refreshStatsBtn">Làm mới số liệu</button>
+  </div>
+
+  <!-- Summary KPI Row -->
+  <div class="stats-kpi-grid">
+    <article class="surface-card stat-kpi">
+      <span class="stat-label">Tổng số phim trong DB</span>
+      <strong class="stat-number" id="statTotalMovies">--</strong>
+      <span class="stat-foot" id="statTotalRatings">Tổng lượt đánh giá: --</span>
+    </article>
+    <article class="surface-card stat-kpi">
+      <span class="stat-label">Phim có mạng gợi ý</span>
+      <strong class="stat-number" id="statCoveredMovies">--</strong>
+      <span class="stat-foot" id="statCoveragePct">Độ phủ (&ge;10 rating): --</span>
+    </article>
+    <article class="surface-card stat-kpi">
+      <span class="stat-label">Tổng quan hệ tương đồng</span>
+      <strong class="stat-number" id="statTotalEdges">--</strong>
+      <span class="stat-foot" id="statAvgSim">Similarity trung bình: --</span>
+    </article>
+    <article class="surface-card stat-kpi">
+      <span class="stat-label">Điểm trung bình toàn tập</span>
+      <strong class="stat-number" id="statGlobalMean">--</strong>
+      <span class="stat-foot" id="statAvgCommon">TB người chung / cặp: --</span>
+    </article>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="stats-charts-grid">
+    <article class="surface-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Phân bố Top 12 thể loại phim</h2>
+          <p class="muted-small">Số lượng phim và điểm trung bình theo từng thể loại</p>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="genreStatsChart"></canvas>
+      </div>
+    </article>
+
+    <article class="surface-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Phân bố phim theo thập kỷ phát hành</h2>
+          <p class="muted-small">Cấu trúc thời gian của kho phim MovieLens Latest Small</p>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="decadeStatsChart"></canvas>
+      </div>
+    </article>
+  </div>
+
+  <!-- Top Classics vs Hidden Gems -->
+  <div class="stats-lists-grid">
+    <article class="surface-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Top Kinh Điển (Bayesian Weighted)</h2>
+          <p class="muted-small">Cân bằng giữa điểm trung bình cao và số lượng đánh giá lớn</p>
+        </div>
+        <span class="count-pill" id="statsClassicsPill">Top 8</span>
+      </div>
+      <div class="ranked-mini-list" id="statsClassicsList">
+        <div class="empty-mini">Đang tải bảng xếp hạng...</div>
+      </div>
+    </article>
+
+    <article class="surface-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Viên Ngọc Ẩn (Hidden Gems)</h2>
+          <p class="muted-small">Điểm &ge; 4.0/5 nhưng ít người biết (12–55 lượt đánh giá)</p>
+        </div>
+        <span class="count-pill" id="statsHiddenGemsPill">Top 8</span>
+      </div>
+      <div class="ranked-mini-list" id="statsHiddenGemsList">
+        <div class="empty-mini">Đang tải danh sách viên ngọc ẩn...</div>
+      </div>
+    </article>
+  </div>
+
+  <!-- Algorithm Explanation Panel -->
+  <article class="surface-card algo-explainer">
+    <div class="card-header-row">
+      <div>
+        <h2>Cơ chế thuật toán MovieMatch (Offline Compute &rarr; Online Lookup)</h2>
+        <p class="muted-small">Tách hoàn toàn tính toán ma trận khỏi Render Web Service để phản hồi tức thời dưới 512 MB RAM</p>
+      </div>
+    </div>
+    <div class="algo-steps">
+      <div class="algo-step">
+        <span class="algo-num">01</span>
+        <h3>Adjusted Cosine</h3>
+        <p>Mỗi rating được trừ đi trung bình của chính người dùng đó (<code>r' = r - r̄_u</code>) nhằm loại bỏ sai lệch giữa khán giả dễ tính và khắt khe.</p>
+      </div>
+      <div class="algo-step">
+        <span class="algo-num">02</span>
+        <h3>Significance Weighting</h3>
+        <p>Nhân thêm trọng số tin cậy <code>min(n_ij / 10, 1)</code> để hạ điểm những cặp phim chỉ có 3–4 người đánh giá trùng ngẫu nhiên.</p>
+      </div>
+      <div class="algo-step">
+        <span class="algo-num">03</span>
+        <h3>PostgreSQL Indexed Lookup</h3>
+        <p>Lưu tối đa Top 20 láng giềng mỗi phim với khóa <code>(movie_id, rank)</code>; kết hợp Cold-Start Fallback theo thể loại cho phim dưới 10 đánh giá.</p>
+      </div>
+    </div>
+  </article>
+</section>
+
+<!-- ======================================================================
+     TAB 5: TỦ PHIM (WATCHLIST & LỊCH SỬ XEM)
+     ====================================================================== -->
+<section class="tab-panel" id="panel-watchlist" data-tab-panel="watchlist" role="tabpanel">
+  <div class="panel-intro">
+    <div>
+      <h1>Tủ phim xem sau &amp; Lịch sử khám phá</h1>
+      <p class="section-sub">
+        Dữ liệu lưu cục bộ ngay trên trình duyệt của bạn. Bạn có thể chuyển nhanh các phim yêu thích sang <strong>Trộn gu AI</strong> chỉ với 1 lần bấm.
+      </p>
+    </div>
+    <div class="watchlist-actions">
+      <button type="button" class="btn-primary" id="mixFromWatchlistBtn">Trộn gu từ Tủ phim</button>
+      <button type="button" class="btn-secondary" id="exportWatchlistBtn">Xuất CSV</button>
+      <button type="button" class="btn-text-danger" id="clearWatchlistBtn">Xóa tủ phim</button>
+    </div>
+  </div>
+
+  <div class="section-head compact-head">
+    <div>
+      <h2>Danh sách đã lưu (Watchlist)</h2>
+      <p class="section-sub" id="watchlistSub">Chưa có phim nào được lưu</p>
+    </div>
+    <span class="count-pill" id="watchlistCountPill">0 phim</span>
+  </div>
+  <div class="movie-grid" id="watchlistGrid">
+    <div class="empty-state">
+      <h3>Tủ phim của bạn đang trống</h3>
+      <p>Bấm nút <strong>&#9734; Lưu</strong> trên bất kỳ bộ phim nào để thêm vào danh sách xem sau.</p>
+    </div>
+  </div>
+
+  <div class="section-head history-head">
+    <div>
+      <h2>Phim bạn vừa xem gần đây</h2>
+      <p class="section-sub">Tự động lưu 12 bộ phim bạn vừa mở xem chi tiết gợi ý</p>
+    </div>
+    <button type="button" class="btn-text-muted" id="clearRecentBtn">Xóa lịch sử</button>
+  </div>
+  <div class="movie-grid" id="recentHistoryGrid">
+    <div class="empty-state">
+      <h3>Chưa có lịch sử xem</h3>
+      <p>Khi bạn bấm vào một bộ phim bất kỳ để xem gợi ý, lịch sử sẽ hiển thị ở đây.</p>
+    </div>
+  </div>
+</section>
 {% endblock %}

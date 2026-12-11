@@ -1,18 +1,122 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}MovieMatch{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}MovieMatch Studio — Hệ Thống Gợi Ý Phim Thông Minh{% endblock %}</title>
+  <meta
+    name="description"
+    content="MovieMatch Studio: Khám phá, trộn gu đa phim, so sánh độ tương đồng và phân tích dữ liệu MovieLens bằng thuật toán Item-Item Collaborative Filtering (Adjusted Cosine + Significance Weighting)."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d98a1b'/%3E%3Cpath d='M12 9.5l11 6.5-11 6.5z' fill='%23111318'/%3E%3C/svg%3E"
+  />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=4" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="{{ url_for('static', path='/app.js') }}?v=4" defer></script>
 </head>
-<body>
+<body data-page="{% block page_id %}home{% endblock %}">
   <header class="site-header">
-    <a class="brand" href="/">MovieMatch</a>
-    <a class="docs-link" href="/docs">API Docs</a>
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.14-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-name">MovieMatch</span>
+          <span class="brand-tag">Cinema Recommender Studio</span>
+        </span>
+      </a>
+
+      <div class="header-actions">
+        <button type="button" class="btn-ghost btn-lucky" id="luckyHeaderBtn" title="Mở ngẫu nhiên một bộ phim hay">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 3 21 3 21 8" />
+            <line x1="4" y1="20" x2="21" y2="3" />
+            <polyline points="21 16 21 21 16 21" />
+            <line x1="15" y1="15" x2="21" y2="21" />
+            <line x1="4" y1="4" x2="9" y2="9" />
+          </svg>
+          <span class="btn-text-hide">Phim ngẫu nhiên</span>
+        </button>
+
+        <a class="btn-ghost" href="/docs" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6" />
+            <polyline points="8 6 2 12 8 18" />
+          </svg>
+          <span class="btn-text-hide">API Docs</span>
+        </a>
+
+        <button type="button" class="btn-icon-only" id="themeToggleBtn" aria-label="Chuyển giao diện Sáng / Tối" title="Chuyển chế độ Sáng / Tối">
+          <svg id="iconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg id="iconMoon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Smooth Multi-Tab Navigation Bar -->
+    <nav class="tab-rail" aria-label="Điều hướng chính">
+      <div class="tab-rail-inner" id="mainTabRail" role="tablist">
+        <span class="tab-slider" id="mainTabSlider" aria-hidden="true"></span>
+        <button type="button" class="tab-btn active" data-tab="discover" role="tab" aria-selected="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Khám phá</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="mixer" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>Trộn gu AI</span>
+          <span class="tab-badge hidden" id="mixerTabBadge">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="compare" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
+          <span>So sánh DNA</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="stats" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Thống kê Dataset</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="watchlist" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>Tủ phim</span>
+          <span class="tab-badge hidden" id="watchlistTabBadge">0</span>
+        </button>
+      </div>
+    </nav>
   </header>
+
   <main class="container">
     {% block content %}{% endblock %}
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>MovieMatch Studio &middot; Item&ndash;Item Adjusted Cosine &amp; Significance Weighting</span>
+      <span class="footer-links">
+        <a href="/health" target="_blank" rel="noopener">Health API</a>
+        <span>&middot;</span>
+        <a href="/docs" target="_blank" rel="noopener">Swagger UI</a>
+      </span>
+    </div>
+  </footer>
+
+  <!-- Floating Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 </body>
 </html>

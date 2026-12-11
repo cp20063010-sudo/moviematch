@@ -9,60 +9,89 @@
   <span class="crumb-current">Chi tiết &amp; Mạng gợi ý</span>
 </div>
 
-<!-- Cinematic Selected Movie Hero -->
-<section class="movie-hero surface-card" id="detailHero">
-  <div class="hero-poster-col">
-    <div class="poster-art poster-art-lg" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}">
-      <span class="poster-year">{{ movie.year or 'Film' }}</span>
-      <span class="poster-rating">&#9733; {{ "%.2f" | format(movie.average_rating) }}</span>
-      <div class="poster-monogram" aria-hidden="true">{{ movie.title[:2] | upper }}</div>
-      <span class="poster-genre-label">{{ movie.genre_list[0] if movie.genre_list else 'Cinema' }}</span>
-    </div>
+<!-- Netflix-Style Full-Bleed Cinema Hero -->
+<section class="movie-hero netflix-hero" id="detailHero">
+  <div class="netflix-backdrop-wrap" aria-hidden="true">
+    <img id="detailBackdropImg" class="netflix-backdrop-img" alt="" referrerpolicy="no-referrer" />
+    <div class="netflix-backdrop-vignette"></div>
   </div>
 
-  <div class="hero-info-col">
-    <div class="genre-chip-row">
-      {% for g in movie.genre_list %}
-      <span class="info-chip">{{ g }}</span>
-      {% else %}
-      <span class="info-chip">Chưa phân thể loại</span>
-      {% endfor %}
-    </div>
+  <button type="button" class="btn-backdrop-expand hidden" id="detailExpandBackdropBtn" title="Phóng to hình nền HD">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1="21" y1="3" x2="14" y2="10" />
+      <line x1="3" y1="21" x2="10" y2="14" />
+    </svg>
+    <span>Ảnh nền lớn</span>
+  </button>
 
-    <h1>{{ movie.title }}</h1>
-
-    <div class="detail-metrics-row">
-      <div class="detail-metric">
-        <span class="detail-metric-label">Điểm trung bình</span>
-        <strong class="detail-metric-value">&#9733; {{ "%.2f" | format(movie.average_rating) }} <small>/ 5.0</small></strong>
-      </div>
-      <div class="detail-metric">
-        <span class="detail-metric-label">Lượt đánh giá</span>
-        <strong class="detail-metric-value">{{ "{:,}".format(movie.rating_count) }}</strong>
-      </div>
-      <div class="detail-metric">
-        <span class="detail-metric-label">Năm phát hành</span>
-        <strong class="detail-metric-value">{{ movie.year or 'N/A' }}</strong>
-      </div>
-      <div class="detail-metric">
-        <span class="detail-metric-label">Phim tương tự</span>
-        <strong class="detail-metric-value">{{ recommendations|length }}</strong>
+  <div class="netflix-hero-content">
+    <div class="hero-poster-col">
+      <div class="poster-art poster-art-lg" id="detailPosterArt" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}">
+        <img id="detailPosterImg" class="poster-photo" alt="Poster {{ movie.title }}" referrerpolicy="no-referrer" />
+        <div class="poster-scrim" aria-hidden="true"></div>
+        <span class="poster-year">{{ movie.year or 'Film' }}</span>
+        <span class="poster-rating">&#9733; {{ "%.2f" | format(movie.average_rating) }}</span>
+        <div class="poster-monogram" aria-hidden="true">{{ movie.title[:2] | upper }}</div>
+        <span class="poster-genre-label">{{ movie.genre_list[0] if movie.genre_list else 'Cinema' }}</span>
       </div>
     </div>
 
-    <div class="detail-actions">
-      <button type="button" class="btn-primary" id="detailAddMixerBtn" data-movie-id="{{ movie.movie_id }}">
-        + Thêm vào Trộn gu AI
-      </button>
-      <button type="button" class="btn-secondary" id="detailWatchlistBtn" data-movie-id="{{ movie.movie_id }}">
-        &#9734; Lưu vào Tủ phim
-      </button>
-      <button type="button" class="btn-secondary" id="detailCompareBtn" data-movie-id="{{ movie.movie_id }}">
-        So sánh DNA phim này
-      </button>
-      <button type="button" class="btn-ghost" id="detailShareBtn">
-        Sao chép link
-      </button>
+    <div class="hero-info-col">
+      <div class="genre-chip-row">
+        {% for g in movie.genre_list %}
+        <span class="info-chip">{{ g }}</span>
+        {% else %}
+        <span class="info-chip">Chưa phân thể loại</span>
+        {% endfor %}
+        <span class="info-chip info-chip-runtime hidden" id="detailRuntimeChip">-- phút</span>
+      </div>
+
+      <h1>{{ movie.title }}</h1>
+      <p class="hero-tagline hidden" id="detailTagline"></p>
+      <p class="hero-cast hidden" id="detailCast"></p>
+      <p class="hero-overview hidden" id="detailOverview"></p>
+
+      <div class="detail-metrics-row">
+        <div class="detail-metric">
+          <span class="detail-metric-label">Điểm trung bình</span>
+          <strong class="detail-metric-value">&#9733; {{ "%.2f" | format(movie.average_rating) }} <small>/ 5.0</small></strong>
+        </div>
+        <div class="detail-metric">
+          <span class="detail-metric-label">Lượt đánh giá</span>
+          <strong class="detail-metric-value">{{ "{:,}".format(movie.rating_count) }}</strong>
+        </div>
+        <div class="detail-metric">
+          <span class="detail-metric-label">Năm phát hành</span>
+          <strong class="detail-metric-value">{{ movie.year or 'N/A' }}</strong>
+        </div>
+        <div class="detail-metric">
+          <span class="detail-metric-label">Phim tương tự</span>
+          <strong class="detail-metric-value">{{ recommendations|length }}</strong>
+        </div>
+      </div>
+
+      <div class="detail-actions">
+        <button type="button" class="btn-trailer hidden" id="detailTrailerBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.14-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
+          </svg>
+          <span>Xem Trailer</span>
+        </button>
+        <button type="button" class="btn-primary" id="detailAddMixerBtn" data-movie-id="{{ movie.movie_id }}">
+          + Thêm vào Trộn gu AI
+        </button>
+        <button type="button" class="btn-secondary hero-btn-glass" id="detailWatchlistBtn" data-movie-id="{{ movie.movie_id }}">
+          &#9734; Lưu vào Tủ phim
+        </button>
+        <button type="button" class="btn-secondary hero-btn-glass" id="detailCompareBtn" data-movie-id="{{ movie.movie_id }}">
+          So sánh DNA
+        </button>
+        <button type="button" class="btn-ghost hero-btn-glass" id="detailShareBtn">
+          Sao chép link
+        </button>
+      </div>
     </div>
   </div>
 </section>
@@ -125,7 +154,9 @@
       data-year="{{ item.year or 0 }}"
     >
       <a class="poster-link" href="/recommendations/{{ item.movie_id }}">
-        <div class="poster-art" data-primary-genre="{{ item.genre_list[0] if item.genre_list else 'Drama' }}">
+        <div class="poster-art" data-primary-genre="{{ item.genre_list[0] if item.genre_list else 'Drama' }}" data-art-movie-id="{{ item.movie_id }}">
+          <img class="poster-photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+          <div class="poster-scrim" aria-hidden="true"></div>
           <span class="poster-rank">#{{ item.rank }}</span>
           <span class="poster-rating">&#9733; {{ "%.2f" | format(item.average_rating) }}</span>
           <div class="poster-monogram" aria-hidden="true">{{ item.title[:2] | upper }}</div>

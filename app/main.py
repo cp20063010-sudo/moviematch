@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.artwork import get_movie_artwork
+from app.database import SessionLocal, get_db
 from app.queries import (
     GET_ALL_MOVIES_LIGHT,
     GET_DIRECT_SIMILARITY,
@@ -34,15 +35,15 @@ app = FastAPI(
     description=(
         "He thong goi y phim MovieLens theo item-item collaborative filtering "
         "(Adjusted Cosine + Significance Weighting), ho tro Multi-Movie Taste Mixer, "
-        "Cold-Start Fallback, so sanh phim va phan tich du lieu."
+        "Cold-Start Fallback, so sanh phim, poster/backdrop Netflix va phan tich du lieu."
     ),
-    version="2.0.0",
+    version="2.1.0",
 )
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
-_CATALOG_CACHE: dict = {"ts": 0.0, "movies": [], "genres": [], "global_mean": 3.5}
+_CATALOG_CACHE: dict = {"ts": 0.0, "movies": [], "by_id": {}, "genres": [], "global_mean": 3.5}
 _STATS_CACHE: dict = {"ts": 0.0, "data": None}
 
 
@@ -115,6 +116,7 @@ def get_catalog_cache(db: Session) -> dict:
     sorted_genres = [g for g, _ in genre_counter.most_common()]
     _CATALOG_CACHE["ts"] = now
     _CATALOG_CACHE["movies"] = movies
+    _CATALOG_CACHE["by_id"] = {int(m["movie_id"]): m["title"] for m in movies}
     _CATALOG_CACHE["genres"] = sorted_genres
     _CATALOG_CACHE["global_mean"] = global_mean
     return _CATALOG_CACHE
@@ -610,6 +612,21 @@ def similar_movies_api(
         "fallback_used": fallback_used,
         "fallback_recommendations": fallback_recs,
     }
+
+
+@app.get("/api/movies/{movie_id}/artwork", tags=["Movies"])
+def movie_artwork_api(
+    movie_id: int,
+    detail: bool = Query(default=False),
+):
+    title = _CATALOG_CACHE["by_id"].get(movie_id)
+    if title is None:
+        with SessionLocal() as db:
+            movie_row = db.execute(GET_MOVIE, {"movie_id": movie_id}).mappings().first()
+            if movie_row is None:
+                raise HTTPException(status_code=404, detail="Khong tim thay phim.")
+            title = str(movie_row["title"])
+    return get_movie_artwork(movie_id, title, include_detail=detail)
 
 
 @app.get("/health", include_in_schema=False)

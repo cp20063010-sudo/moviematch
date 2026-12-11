@@ -11,7 +11,13 @@
     watchlist: "moviematch_watchlist_v2",
     recent: "moviematch_recent_v2",
     mixer: "moviematch_mixer_v2",
+    artwork: "moviematch_art_v3",
   };
+
+  const ART_POSITIVE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const ART_NEGATIVE_TTL_MS = 2 * 60 * 60 * 1000;
+  const ART_MAX_ENTRIES = 500;
+  const ART_MAX_CONCURRENT = 3;
 
   const MIXER_PRESETS = {
     pixar: [
@@ -70,6 +76,17 @@
     // Movie metadata lookup (for quick buttons on server-rendered cards)
     movieIndex: new Map(),
     toastTimer: null,
+
+    // Netflix Artwork, Backdrop Billboard & Lazy-Load Engine
+    artworkCache: {},
+    artworkInFlight: new Map(),
+    artworkQueue: [],
+    artworkActiveCount: 0,
+    artworkSaveTimer: null,
+    artworkObserver: null,
+    heroBackdropTimer: null,
+    heroBackdropTargetId: null,
+    currentHeroBackdropUrl: "",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -143,6 +160,298 @@
 
   function getCssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  /* ------------------------------------------------------------------------
+     Netflix-Style Artwork Engine, Billboard Backdrops & Media Modal
+     ------------------------------------------------------------------------ */
+
+  function loadArtworkCache() {
+    const raw = readJsonStorage(STORAGE.artwork, {});
+    if (!raw || typeof raw !== "object") {
+      state.artworkCache = {};
+      return;
+    }
+    const now = Date.now();
+    const cleaned = {};
+    for (const [key, entry] of Object.entries(raw)) {
+      if (entry && typeof entry === "object" && Number(entry.exp || 0) > now && entry.data) {
+        cleaned[key] = entry;
+      }
+    }
+    state.artworkCache = cleaned;
+  }
+
+  function scheduleSaveArtworkCache() {
+    clearTimeout(state.artworkSaveTimer);
+    state.artworkSaveTimer = setTimeout(() => {
+      const entries = Object.entries(state.artworkCache);
+      if (entries.length > ART_MAX_ENTRIES) {
+        entries.sort((a, b) => Number(a[1].exp || 0) - Number(b[1].exp || 0));
+        const pruned = entries.slice(entries.length - ART_MAX_ENTRIES);
+        state.artworkCache = Object.fromEntries(pruned);
+      }
+      writeJsonStorage(STORAGE.artwork, state.artworkCache);
+    }, 650);
+  }
+
+  function getCachedArtwork(movieId) {
+    const entry = state.artworkCache[String(movieId)];
+    if (!entry) return null;
+    if (Date.now() >= Number(entry.exp || 0)) {
+      delete state.artworkCache[String(movieId)];
+      return null;
+    }
+    return entry.data || null;
+  }
+
+  function storeCachedArtwork(movieId, data) {
+    if (!data || typeof data !== "object") return;
+    const hasArt = Boolean(data.poster_url || data.backdrop_url);
+    const ttl = hasArt ? ART_POSITIVE_TTL_MS : ART_NEGATIVE_TTL_MS;
+    state.artworkCache[String(movieId)] = {
+      exp: Date.now() + ttl,
+      data,
+    };
+    scheduleSaveArtworkCache();
+  }
+
+  function pumpArtworkQueue() {
+    while (state.artworkActiveCount < ART_MAX_CONCURRENT && state.artworkQueue.length > 0) {
+      const job = state.artworkQueue.shift();
+      if (!job) break;
+      state.artworkActiveCount += 1;
+
+      const qs = job.detail ? "?detail=1" : "";
+      fetchJson(`/api/movies/${job.id}/artwork${qs}`)
+        .then((data) => {
+          storeCachedArtwork(job.id, data);
+          job.resolve(data);
+        })
+        .catch(() => {
+          job.resolve(null);
+        })
+        .finally(() => {
+          state.artworkActiveCount = Math.max(0, state.artworkActiveCount - 1);
+          state.artworkInFlight.delete(job.key);
+          pumpArtworkQueue();
+        });
+    }
+  }
+
+  function fetchMovieArtwork(movieId, highPriority = false, detail = false) {
+    const id = Number(movieId);
+    if (!id) return Promise.resolve(null);
+
+    const cached = getCachedArtwork(id);
+    if (cached && (!detail || cached.has_detail)) {
+      return Promise.resolve(cached);
+    }
+
+    const key = detail ? `${id}:d` : String(id);
+    if (state.artworkInFlight.has(key)) {
+      return state.artworkInFlight.get(key);
+    }
+
+    const promise = new Promise((resolve) => {
+      const job = { id, key, detail, resolve };
+      if (highPriority) {
+        state.artworkQueue.unshift(job);
+      } else {
+        state.artworkQueue.push(job);
+      }
+      pumpArtworkQueue();
+    });
+
+    state.artworkInFlight.set(key, promise);
+    return promise;
+  }
+
+  function applyArtworkToPosterEl(posterEl, art) {
+    if (!posterEl || !art) return;
+    const imgUrl = art.poster_url || art.backdrop_url;
+    if (!imgUrl) return;
+    const img = posterEl.querySelector("img.poster-photo");
+    if (!img) return;
+
+    if (img.dataset.loadedSrc === imgUrl) {
+      if (img.complete && img.naturalWidth > 0) {
+        posterEl.classList.add("has-photo");
+      }
+      return;
+    }
+
+    img.dataset.loadedSrc = imgUrl;
+    img.onload = () => {
+      posterEl.classList.add("has-photo");
+    };
+    img.onerror = () => {
+      posterEl.classList.remove("has-photo");
+    };
+    img.src = imgUrl;
+
+    if (img.complete && img.naturalWidth > 0) {
+      posterEl.classList.add("has-photo");
+    }
+  }
+
+  function hydratePosterElement(posterEl) {
+    if (!posterEl) return;
+    const id = Number(posterEl.dataset.artMovieId);
+    if (!id) return;
+
+    const cached = getCachedArtwork(id);
+    if (cached) {
+      applyArtworkToPosterEl(posterEl, cached);
+      return;
+    }
+
+    fetchMovieArtwork(id, false).then((art) => {
+      if (art) applyArtworkToPosterEl(posterEl, art);
+    });
+  }
+
+  function ensureArtworkObserver() {
+    if (state.artworkObserver || typeof IntersectionObserver === "undefined") {
+      return state.artworkObserver;
+    }
+    state.artworkObserver = new IntersectionObserver(
+      (entries, observer) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target;
+          observer.unobserve(el);
+          hydratePosterElement(el);
+        }
+      },
+      { rootMargin: "260px 0px", threshold: 0.01 }
+    );
+    return state.artworkObserver;
+  }
+
+  function observeArtworkCards(root = document) {
+    const scope = root || document;
+    const els = scope.querySelectorAll(".poster-art[data-art-movie-id]");
+    if (!els.length) return;
+    const observer = ensureArtworkObserver();
+
+    els.forEach((el) => {
+      const id = Number(el.dataset.artMovieId);
+      if (!id) return;
+
+      const cached = getCachedArtwork(id);
+      if (cached) {
+        el.dataset.artBound = "1";
+        applyArtworkToPosterEl(el, cached);
+        return;
+      }
+
+      if (el.dataset.artBound === "1") return;
+      el.dataset.artBound = "1";
+
+      if (observer) {
+        observer.observe(el);
+      } else {
+        hydratePosterElement(el);
+      }
+    });
+  }
+
+  function setHomeHeroBackdrop(movie, art) {
+    const hero = $("homeHeroBillboard");
+    const img = $("homeHeroBackdropImg");
+    const caption = $("homeHeroCaption");
+    const captionTitle = $("homeHeroCaptionTitle");
+    if (!hero || !img || !movie || !art) return;
+
+    const bgUrl = art.backdrop_url || art.poster_url;
+    if (!bgUrl) return;
+
+    const movieId = Number(movie.movie_id);
+    state.heroBackdropTargetId = movieId;
+    if (state.currentHeroBackdropUrl === bgUrl && hero.classList.contains("has-backdrop")) {
+      if (caption && captionTitle) {
+        caption.href = `/recommendations/${movieId}`;
+        captionTitle.textContent = movie.title;
+        caption.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const preloader = new Image();
+    preloader.referrerPolicy = "no-referrer";
+    preloader.onload = () => {
+      if (state.heroBackdropTargetId !== movieId) return;
+      state.currentHeroBackdropUrl = bgUrl;
+      img.src = bgUrl;
+      hero.classList.add("has-backdrop");
+      if (caption && captionTitle) {
+        caption.href = `/recommendations/${movieId}`;
+        captionTitle.textContent = movie.title;
+        caption.classList.remove("hidden");
+      }
+    };
+    preloader.src = bgUrl;
+  }
+
+  function primeHomeHeroFromFirstCard() {
+    const firstCard = document.querySelector("#discoverGrid .movie-card[data-movie-id]");
+    if (!firstCard) return;
+    const id = Number(firstCard.dataset.movieId);
+    const movie = state.movieIndex.get(id);
+    if (!movie) return;
+
+    state.heroBackdropTargetId = id;
+    fetchMovieArtwork(id, true).then((art) => {
+      if (art) setHomeHeroBackdrop(movie, art);
+    });
+  }
+
+  function openMediaModal(title, contentHtml) {
+    const modal = $("mediaModal");
+    const titleEl = $("mediaModalTitle");
+    const bodyEl = $("mediaModalBody");
+    if (!modal || !bodyEl) return;
+
+    if (titleEl) titleEl.textContent = title || "Xem trước";
+    bodyEl.innerHTML = contentHtml;
+    modal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeMediaModal() {
+    const modal = $("mediaModal");
+    const bodyEl = $("mediaModalBody");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    if (bodyEl) bodyEl.innerHTML = "";
+    document.body.style.overflow = "";
+  }
+
+  function openTrailerModal(movieTitle, art) {
+    if (!art) return;
+    if (art.youtube_key) {
+      const safeKey = encodeURIComponent(String(art.youtube_key));
+      openMediaModal(
+        `Trailer · ${movieTitle}`,
+        `<iframe src="https://www.youtube.com/embed/${safeKey}?autoplay=1&rel=0" title="Trailer ${escapeHtml(movieTitle)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+      );
+      return;
+    }
+    if (art.preview_url) {
+      openMediaModal(
+        `Trailer · ${movieTitle}`,
+        `<video controls autoplay playsinline preload="metadata" src="${escapeHtml(art.preview_url)}"></video>`
+      );
+    }
+  }
+
+  function openBackdropLightbox(movieTitle, imageUrl) {
+    if (!imageUrl) return;
+    openMediaModal(
+      `Hình nền HD · ${movieTitle}`,
+      `<img src="${escapeHtml(imageUrl)}" alt="Hình nền ${escapeHtml(movieTitle)}" referrerpolicy="no-referrer" />`
+    );
   }
 
   /* ------------------------------------------------------------------------
@@ -402,7 +711,9 @@
     return `
       <article class="movie-card" data-movie-id="${m.movie_id}">
         <a class="poster-link" href="/recommendations/${m.movie_id}">
-          <div class="poster-art" data-primary-genre="${escapeHtml(pg)}">
+          <div class="poster-art" data-primary-genre="${escapeHtml(pg)}" data-art-movie-id="${m.movie_id}">
+            <img class="poster-photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+            <div class="poster-scrim" aria-hidden="true"></div>
             ${badgeTopLeft}
             <span class="poster-rating">&#9733; ${m.average_rating.toFixed(2)}</span>
             <div class="poster-monogram" aria-hidden="true">${escapeHtml(m.title.slice(0, 2).toUpperCase())}</div>
@@ -589,6 +900,14 @@
         `;
       } else {
         grid.innerHTML = d.items.map((m) => renderMovieCardHtml(m)).join("");
+        observeArtworkCards(grid);
+        if (!append && d.items[0]) {
+          const leadMovie = d.items[0];
+          state.heroBackdropTargetId = leadMovie.movie_id;
+          fetchMovieArtwork(leadMovie.movie_id, true).then((art) => {
+            if (art) setHomeHeroBackdrop(leadMovie, art);
+          });
+        }
       }
 
       const loadMoreWrap = $("discoverLoadMoreWrap");
@@ -665,6 +984,28 @@
     $("discoverLoadMoreBtn")?.addEventListener("click", () => {
       state.discover.offset += state.discover.limit;
       runDiscoverQuery(true);
+    });
+
+    // Hovering any card smoothly previews its large backdrop on the Home Cinema Billboard
+    $("discoverGrid")?.addEventListener("mouseover", (e) => {
+      const card = e.target.closest(".movie-card[data-movie-id]");
+      if (!card) return;
+      const id = Number(card.dataset.movieId);
+      if (!id || id === state.heroBackdropTargetId) return;
+      const movie = state.movieIndex.get(id);
+      if (!movie) return;
+
+      clearTimeout(state.heroBackdropTimer);
+      state.heroBackdropTimer = setTimeout(() => {
+        const cached = getCachedArtwork(id);
+        if (cached && (cached.backdrop_url || cached.poster_url)) {
+          setHomeHeroBackdrop(movie, cached);
+        } else {
+          fetchMovieArtwork(id, true).then((art) => {
+            if (art) setHomeHeroBackdrop(movie, art);
+          });
+        }
+      }, 220);
     });
   }
 
@@ -753,6 +1094,7 @@
           })
         )
         .join("");
+      observeArtworkCards(grid);
     } catch (err) {
       grid.innerHTML = `<div class="empty-state"><h3>Lỗi trộn gu</h3><p>${escapeHtml(err.message)}</p></div>`;
     }
@@ -908,6 +1250,7 @@
           }
         </div>
       `;
+      observeArtworkCards(area);
     } catch (err) {
       area.innerHTML = `<div class="empty-state"><h3>Không thể so sánh</h3><p>${escapeHtml(err.message)}</p></div>`;
     }
@@ -1122,12 +1465,14 @@
       wGrid.innerHTML = state.watchlist.length
         ? state.watchlist.map((m) => renderMovieCardHtml(m)).join("")
         : `<div class="empty-state"><h3>Tủ phim của bạn đang trống</h3><p>Bấm nút <strong>&#9734; Lưu</strong> trên bất kỳ bộ phim nào để thêm vào danh sách xem sau.</p></div>`;
+      observeArtworkCards(wGrid);
     }
 
     if (rGrid) {
       rGrid.innerHTML = state.recent.length
         ? state.recent.map((m) => renderMovieCardHtml(m)).join("")
         : `<div class="empty-state"><h3>Chưa có lịch sử xem</h3><p>Khi bạn mở trang chi tiết gợi ý của một bộ phim, phim đó sẽ tự lưu ở đây.</p></div>`;
+      observeArtworkCards(rGrid);
     }
   }
 
@@ -1347,6 +1692,106 @@
     });
   }
 
+  function hydrateDetailHero(movie) {
+    if (!movie || !movie.movie_id) return;
+
+    let currentBackdropUrl = "";
+    let currentPosterUrl = "";
+    let currentTrailerArt = null;
+
+    const posterArt = $("detailPosterArt");
+    const posterImg = $("detailPosterImg");
+    const hero = $("detailHero");
+    const bgImg = $("detailBackdropImg");
+    const expandBtn = $("detailExpandBackdropBtn");
+    const trailerBtn = $("detailTrailerBtn");
+
+    posterArt?.addEventListener("click", () => {
+      const target = currentBackdropUrl || currentPosterUrl;
+      if (target) openBackdropLightbox(movie.title, target);
+    });
+
+    expandBtn?.addEventListener("click", () => {
+      if (currentBackdropUrl) openBackdropLightbox(movie.title, currentBackdropUrl);
+    });
+
+    trailerBtn?.addEventListener("click", () => {
+      if (currentTrailerArt) openTrailerModal(movie.title, currentTrailerArt);
+    });
+
+    function applyDetailArt(art) {
+      if (!art) return;
+      const posterUrl = art.poster_url || art.backdrop_url;
+      const backdropUrl = art.backdrop_url || art.poster_url;
+
+      if (posterArt && posterImg && posterUrl && currentPosterUrl !== posterUrl) {
+        currentPosterUrl = posterUrl;
+        posterImg.onload = () => {
+          posterArt.classList.add("has-photo");
+          posterArt.style.cursor = "zoom-in";
+        };
+        posterImg.onerror = () => {
+          posterArt.classList.remove("has-photo");
+        };
+        posterImg.src = posterUrl;
+        if (posterImg.complete && posterImg.naturalWidth > 0) {
+          posterArt.classList.add("has-photo");
+          posterArt.style.cursor = "zoom-in";
+        }
+      }
+
+      if (hero && bgImg && backdropUrl && currentBackdropUrl !== backdropUrl) {
+        currentBackdropUrl = backdropUrl;
+        bgImg.onload = () => {
+          hero.classList.add("has-backdrop");
+        };
+        bgImg.src = backdropUrl;
+        if (bgImg.complete && bgImg.naturalWidth > 0) {
+          hero.classList.add("has-backdrop");
+        }
+        expandBtn?.classList.remove("hidden");
+      }
+
+      const runtimeChip = $("detailRuntimeChip");
+      if (runtimeChip && art.runtime_min) {
+        runtimeChip.textContent = `${art.runtime_min} phút`;
+        runtimeChip.classList.remove("hidden");
+      }
+
+      const taglineEl = $("detailTagline");
+      if (taglineEl && art.tagline) {
+        taglineEl.textContent = `“${art.tagline}”`;
+        taglineEl.classList.remove("hidden");
+      }
+
+      const castEl = $("detailCast");
+      if (castEl && art.cast) {
+        castEl.textContent = `Diễn viên: ${art.cast}`;
+        castEl.classList.remove("hidden");
+      }
+
+      const overviewEl = $("detailOverview");
+      if (overviewEl && art.overview) {
+        overviewEl.textContent = art.overview;
+        overviewEl.classList.remove("hidden");
+      }
+
+      if (trailerBtn && (art.youtube_key || art.preview_url)) {
+        currentTrailerArt = art;
+        trailerBtn.classList.remove("hidden");
+      }
+    }
+
+    // 0ms instant paint if user clicked from Discover / Mixer / Watchlist
+    const cached = getCachedArtwork(movie.movie_id);
+    if (cached) {
+      applyDetailArt(cached);
+    }
+
+    // Fetch full detail artwork + plot synopsis (?detail=1)
+    fetchMovieArtwork(movie.movie_id, true, true).then(applyDetailArt);
+  }
+
   function initDetailPage() {
     const rawEl = $("recPageData");
     if (!rawEl) return;
@@ -1370,7 +1815,10 @@
       };
     });
     state.detailGraphData = { movie, recs };
-    if (movie) recordRecentMovie(movie);
+    if (movie) {
+      recordRecentMovie(movie);
+      hydrateDetailHero(movie);
+    }
 
     $("detailAddMixerBtn")?.addEventListener("click", () => addMovieToMixer(movie));
     $("detailWatchlistBtn")?.addEventListener("click", () => toggleWatchlist(movie));
@@ -1437,6 +1885,10 @@
 
     genreSelect?.addEventListener("change", filterAndSortRecs);
     sortSelect?.addEventListener("change", filterAndSortRecs);
+
+    if (recGrid) {
+      observeArtworkCards(recGrid);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -1446,6 +1898,13 @@
   function bindGlobalEvents() {
     $("themeToggleBtn")?.addEventListener("click", () => {
       applyTheme(state.theme === "dark" ? "light" : "dark");
+    });
+
+    // Media Modal (Trailer / Fullscreen Backdrop Lightbox)
+    $("mediaModalClose")?.addEventListener("click", closeMediaModal);
+    $("mediaModalBackdrop")?.addEventListener("click", closeMediaModal);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMediaModal();
     });
 
     // Feeling Lucky random movie launcher
@@ -1498,6 +1957,7 @@
   }
 
   function init() {
+    loadArtworkCache();
     state.watchlist = readJsonStorage(STORAGE.watchlist, []);
     state.recent = readJsonStorage(STORAGE.recent, []);
     state.mixerSeeds = readJsonStorage(STORAGE.mixer, []);
@@ -1522,6 +1982,9 @@
         ? hashTab
         : "discover";
       switchTab(initialTab, false);
+
+      observeArtworkCards(document);
+      primeHomeHeroFromFirstCard();
     } else {
       // Detail page: highlight Discover gently without jumping away
       const activeBtn = document.querySelector('#mainTabRail .tab-btn[data-tab="discover"]');

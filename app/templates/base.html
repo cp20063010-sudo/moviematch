@@ -20,9 +20,9 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=4" />
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
-  <script src="{{ url_for('static', path='/app.js') }}?v=4" defer></script>
+  <script src="{{ url_for('static', path='/app.js') }}?v=5" defer></script>
 </head>
 <body data-page="{% block page_id %}home{% endblock %}">
   <header class="site-header">
@@ -115,6 +115,18 @@
       </span>
     </div>
   </footer>
+
+  <!-- Netflix-Style Media Modal (Trailer Video / Fullscreen Backdrop Lightbox) -->
+  <div id="mediaModal" class="media-modal hidden" role="dialog" aria-modal="true" aria-labelledby="mediaModalTitle">
+    <div class="media-modal-backdrop" id="mediaModalBackdrop"></div>
+    <div class="media-modal-dialog">
+      <div class="media-modal-header">
+        <h3 id="mediaModalTitle">Xem trước</h3>
+        <button type="button" class="media-modal-close" id="mediaModalClose" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="media-modal-body" id="mediaModalBody"></div>
+    </div>
+  </div>
 
   <!-- Floating Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

@@ -7,7 +7,11 @@
      TAB 1: KHÁM PHÁ & TÌM KIẾM
      ====================================================================== -->
 <section class="tab-panel active" id="panel-discover" data-tab-panel="discover" role="tabpanel">
-  <div class="hero-cinema">
+  <div class="hero-cinema" id="homeHeroBillboard">
+    <div class="hero-backdrop-layer" aria-hidden="true">
+      <img id="homeHeroBackdropImg" class="hero-backdrop-img" alt="" referrerpolicy="no-referrer" />
+      <div class="hero-backdrop-vignette"></div>
+    </div>
     <div class="hero-copy">
       <h1>Tìm bộ phim tiếp theo hợp gu với bạn</h1>
       <p class="hero-lead">
@@ -47,6 +51,10 @@
         <button type="button" class="prompt-chip" data-quick-search="Godfather">Godfather</button>
       </div>
     </div>
+    <a class="hero-now-showing hidden" id="homeHeroCaption" href="#">
+      <span class="now-label">Đang hiển thị nền</span>
+      <strong id="homeHeroCaptionTitle">--</strong>
+    </a>
   </div>
 
   <!-- Smart Filter Toolbar -->
@@ -85,7 +93,7 @@
         {% if query %}Kết quả cho &ldquo;{{ query }}&rdquo;{% else %}Phim nổi bật được đánh giá nhiều nhất{% endif %}
       </h2>
       <p class="section-sub" id="discoverSubheading">
-        {% if query %}Tìm thấy {{ movies|length }} bộ phim khớp tiêu đề{% else %}Chọn một bộ phim để xem mạng gợi ý tương đồng hoặc bấm &ldquo;+ Trộn gu&rdquo; để kết hợp nhiều phim{% endif %}
+        {% if query %}Tìm thấy {{ movies|length }} bộ phim khớp tiêu đề{% else %}Chọn một bộ phim để xem hình nền lớn kiểu Netflix &amp; mạng gợi ý tương đồng{% endif %}
       </p>
     </div>
     <span class="count-pill" id="discoverCountPill">
@@ -100,7 +108,9 @@
       {% for movie in initial_list %}
       <article class="movie-card" data-movie-id="{{ movie.movie_id }}" data-title="{{ movie.title }}" data-genres="{{ movie.genres }}" data-rating="{{ movie.average_rating }}" data-count="{{ movie.rating_count }}">
         <a class="poster-link" href="/recommendations/{{ movie.movie_id }}">
-          <div class="poster-art" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}">
+          <div class="poster-art" data-primary-genre="{{ movie.genre_list[0] if movie.genre_list else 'Drama' }}" data-art-movie-id="{{ movie.movie_id }}">
+            <img class="poster-photo" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+            <div class="poster-scrim" aria-hidden="true"></div>
             <span class="poster-year">{{ movie.year or 'Film' }}</span>
             <span class="poster-rating">&#9733; {{ "%.2f" | format(movie.average_rating) }}</span>
             <div class="poster-monogram" aria-hidden="true">{{ movie.title[:2] | upper }}</div>

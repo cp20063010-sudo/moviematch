@@ -633,3 +633,8 @@ def movie_artwork_api(
 def health(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {"status": "ok", "database": "connected"}
+
+
+from app.movie_auth import attach_movie_auth  # noqa: E402
+
+attach_movie_auth(app)

@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Đăng nhập — MovieMatch Studio · Hệ Thống Gợi Ý Phim Thông Minh</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d98a1b'/%3E%3Cpath d='M12 9.5l11 6.5-11 6.5z' fill='%23111318'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-canvas: #0b0d13;
+      --bg-surface: rgba(20, 24, 34, 0.92);
+      --bg-subtle: #181d29;
+      --ink-primary: #f5f7fb;
+      --ink-secondary: #b9c1d4;
+      --ink-muted: #7f89a1;
+      --accent: #e59a24;
+      --accent-soft: rgba(229, 154, 36, 0.16);
+      --crimson: #e50914;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(229, 154, 36, 0.38);
+      --danger: #f87171;
+      --success: #4ade80;
+      --shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.72);
+      --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+    }
+    html[data-theme="light"] {
+      --bg-canvas: #f6f4ef;
+      --bg-surface: rgba(255, 255, 255, 0.94);
+      --bg-subtle: #eee9de;
+      --ink-primary: #171923;
+      --ink-secondary: #4a5264;
+      --ink-muted: #6f778a;
+      --accent: #c97a0d;
+      --accent-soft: rgba(201, 122, 13, 0.14);
+      --border: rgba(23, 25, 35, 0.12);
+      --border-strong: rgba(201, 122, 13, 0.4);
+      --danger: #dc2626;
+      --success: #15803d;
+      --shadow: 0 24px 52px -22px rgba(20, 16, 8, 0.18);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(circle at 14% 20%, rgba(229, 9, 20, 0.18), transparent 40%),
+        radial-gradient(circle at 84% 78%, rgba(229, 154, 36, 0.2), transparent 44%),
+        var(--bg-canvas);
+      color: var(--ink-primary);
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-surface);
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+    }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #e59a24, #e50914);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px -8px rgba(229, 9, 20, 0.65);
+    }
+    .brand-title { font-weight: 800; font-size: 1.02rem; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 0.74rem; color: var(--ink-muted); }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-ghost {
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-ghost:hover { background: var(--accent-soft); border-color: var(--border-strong); }
+    .shell {
+      flex: 1;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 22px 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 440px);
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; padding-top: 22px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(1.8rem, 3.2vw, 2.55rem);
+      line-height: 1.16;
+      letter-spacing: -0.03em;
+    }
+    .hero p {
+      margin: 0 0 22px;
+      color: var(--ink-secondary);
+      line-height: 1.65;
+      font-size: 0.96rem;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric {
+      padding: 14px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+    .metric strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+    .metric span { font-size: 0.75rem; color: var(--ink-muted); }
+    .db-pill-card {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.8rem;
+    }
+    .db-pill-card code {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+    }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 26px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      height: 38px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #e59a24, #d97706);
+      color: #111318;
+      box-shadow: 0 6px 14px -6px rgba(229, 154, 36, 0.7);
+    }
+    .alert {
+      padding: 11px 14px;
+      border-radius: 11px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    .alert-error { background: rgba(248, 113, 113, 0.14); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.3); }
+    .alert-ok { background: rgba(74, 222, 128, 0.14); color: var(--success); border: 1px solid rgba(74, 222, 128, 0.3); }
+    .hidden { display: none !important; }
+    .form { display: flex; flex-direction: column; gap: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--ink-secondary);
+    }
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .label-row label { margin-bottom: 0; }
+    .field input, .field select {
+      width: 100%;
+      height: 42px;
+      padding: 0 13px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .btn-primary {
+      height: 44px;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #e59a24, #e50914);
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 12px 24px -10px rgba(229, 9, 20, 0.65);
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+    .link-btn {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .demo-box {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-strong);
+      font-size: 0.79rem;
+    }
+    .demo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+    }
+    .demo-box code { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
+    .card-foot {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/login">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.14-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">MovieMatch Studio · Dự án 4</div>
+        <div class="brand-sub">Netflix Cinema Recommender · Item-Item CF</div>
+      </div>
+    </a>
+    <div class="top-actions">
+      <a class="btn-ghost" id="hubBackLink" href="https://coreauth-hub.onrender.com" target="_blank" rel="noopener">&larr; Cổng Trung Tâm</a>
+      <button type="button" class="btn-ghost" id="themeBtn">Đổi Sáng / Tối</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <span class="eyebrow">Dự án 4 · 9.742 Phim MovieLens &middot; CSDL Riêng DA4</span>
+      <h1>Đăng nhập Rạp phim AI MovieMatch Studio</h1>
+      <p>
+        Khám phá kho phim với <strong>Poster &amp; Backdrop chuẩn Netflix</strong>, trộn gu đa phim bằng
+        <strong>Adjusted Cosine + Significance Weighting</strong>, so sánh DNA điện ảnh và lưu Tủ phim cá nhân.
+        Tài khoản của bạn được lưu độc lập trong <strong>CSDL riêng của Dự án 4 (<code>da4_moviematch</code>)</strong>.
+      </p>
+
+      <div class="metrics">
+        <div class="metric">
+          <strong>9.742</strong>
+          <span>Tựa phim MovieLens</span>
+        </div>
+        <div class="metric">
+          <strong>45.324</strong>
+          <span>Cạnh tương đồng CF</span>
+        </div>
+        <div class="metric">
+          <strong>da4_moviematch</strong>
+          <span>CSDL Neon Độc lập</span>
+        </div>
+      </div>
+
+      <div class="db-pill-card">
+        <div>
+          <strong>Trạng thái CSDL Tài khoản DA4:</strong>
+          <div style="color:var(--ink-muted);margin-top:2px" id="dbEngineText">Đang kiểm tra kết nối...</div>
+        </div>
+        <code id="dbHostText">--</code>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tabs" id="authTabs">
+        <button type="button" class="tab-btn active" data-mode="login">Đăng nhập</button>
+        <button type="button" class="tab-btn" data-mode="register">Đăng ký thành viên</button>
+      </div>
+
+      <div id="errBox" class="alert alert-error hidden"></div>
+      <div id="okBox" class="alert alert-ok hidden"></div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="form">
+        <div class="field">
+          <label for="loginEmail">Email thành viên</label>
+          <input id="loginEmail" type="email" required placeholder="ban@example.com" />
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="loginPwd">Mật khẩu</label>
+            <button type="button" class="link-btn" id="openForgotBtn">Quên mật khẩu?</button>
+          </div>
+          <input id="loginPwd" type="password" required placeholder="Nhập mật khẩu..." />
+        </div>
+        <button type="submit" class="btn-primary" id="loginBtn">Vào Rạp phim MovieMatch &rarr;</button>
+
+        <div class="demo-box">
+          <div><strong>Tài khoản thành viên dùng thử:</strong></div>
+          <div class="demo-row">
+            <span><code>cinema@moviematch.studio</code> &middot; <code>Movie@2026!</code></span>
+            <button type="button" class="link-btn" id="fillDemoBtn">Điền nhanh</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="regForm" class="form hidden">
+        <div class="field">
+          <label for="regName">Họ và tên</label>
+          <input id="regName" type="text" required minlength="2" placeholder="Ví dụ: Lê Minh Khang" />
+        </div>
+        <div class="field">
+          <label for="regEmail">Email</label>
+          <input id="regEmail" type="email" required placeholder="ban@example.com" />
+        </div>
+        <div class="field">
+          <label for="regGenre">Thể loại phim yêu thích</label>
+          <select id="regGenre">
+            <option value="Sci-Fi">Sci-Fi · Khoa học Viễn tưởng</option>
+            <option value="Action">Action · Hành động</option>
+            <option value="Animation">Animation · Hoạt hình</option>
+            <option value="Drama">Drama · Chính kịch</option>
+            <option value="Comedy">Comedy · Hài hước</option>
+            <option value="Thriller">Thriller · Giật gân</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="regPwd">Mật khẩu (tối thiểu 8 ký tự)</label>
+          <input id="regPwd" type="password" required minlength="8" placeholder="Nhập mật khẩu mới..." />
+        </div>
+        <button type="submit" class="btn-primary" id="regBtn">Tạo tài khoản &amp; Khám phá phim &rarr;</button>
+      </form>
+
+      <!-- Forgot Password Form -->
+      <div id="forgotWrap" class="form hidden">
+        <div class="label-row">
+          <strong style="font-size:0.92rem">Khôi phục mật khẩu bằng mã OTP 6 số</strong>
+          <button type="button" class="link-btn" id="backLoginBtn">&larr; Quay lại</button>
+        </div>
+        <form id="forgotReqForm" class="form">
+          <div class="field">
+            <label for="forgotEmail">Email đã đăng ký</label>
+            <input id="forgotEmail" type="email" required placeholder="ban@example.com" />
+          </div>
+          <button type="submit" class="btn-primary" id="forgotSendBtn">Tạo mã OTP 6 số</button>
+        </form>
+        <div id="otpHintBox" class="demo-box hidden">
+          <div>Mã OTP của bạn (hiệu lực 15 phút): <code id="otpVal">------</code></div>
+        </div>
+        <form id="resetForm" class="form hidden">
+          <div class="field">
+            <label for="resetCode">Nhập mã OTP 6 số</label>
+            <input id="resetCode" type="text" required minlength="6" maxlength="6" placeholder="6 chữ số" />
+          </div>
+          <div class="field">
+            <label for="resetNewPwd">Mật khẩu mới (tối thiểu 8 ký tự)</label>
+            <input id="resetNewPwd" type="password" required minlength="8" placeholder="Mật khẩu mới..." />
+          </div>
+          <button type="submit" class="btn-primary" id="resetConfirmBtn">Đổi mật khẩu &rarr;</button>
+        </form>
+      </div>
+
+      <div class="card-foot">
+        Tài khoản lưu độc lập trong CSDL Dự án 4 (<code>da4_moviematch.*</code>) &middot; Băm mật khẩu scrypt + HttpOnly Cookie.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const errBox = $("errBox");
+      const okBox = $("okBox");
+
+      function showErr(m) { okBox.classList.add("hidden"); errBox.textContent = m; errBox.classList.remove("hidden"); }
+      function showOk(m) { errBox.classList.add("hidden"); okBox.textContent = m; okBox.classList.remove("hidden"); }
+      function clearMsg() { errBox.classList.add("hidden"); okBox.classList.add("hidden"); }
+
+      function setMode(mode) {
+        clearMsg();
+        $("authTabs").classList.toggle("hidden", mode === "forgot");
+        $("loginForm").classList.toggle("hidden", mode !== "login");
+        $("regForm").classList.toggle("hidden", mode !== "register");
+        $("forgotWrap").classList.toggle("hidden", mode !== "forgot");
+        document.querySelectorAll("#authTabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      }
+
+      document.querySelectorAll("#authTabs .tab-btn").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+      $("openForgotBtn").addEventListener("click", () => {
+        if ($("loginEmail").value) $("forgotEmail").value = $("loginEmail").value;
+        setMode("forgot");
+      });
+      $("backLoginBtn").addEventListener("click", () => setMode("login"));
+      $("fillDemoBtn").addEventListener("click", () => {
+        $("loginEmail").value = "cinema@moviematch.studio";
+        $("loginPwd").value = "Movie@2026!";
+      });
+
+      $("themeBtn").addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", cur);
+      });
+
+      async function postJson(url, body) {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+          credentials: "same-origin",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        return data;
+      }
+
+      $("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearMsg();
+        $("loginBtn").disabled = true;
+        try {
+          await postJson("/api/auth/login", { email: $("loginEmail").value.trim(), password: $("loginPwd").value });
+          window.location.href = "/";
+        } catch (err) {
+          showErr(err.message);
+          $("loginBtn").disabled = false;
+        }
+      });
+
+      $("regForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearMsg();
+        $("regBtn").disabled = true;
+        try {
+          await postJson("/api/auth/register", {
+            full_name: $("regName").value.trim(),
+            email: $("regEmail").value.trim(),
+            favorite_genre: $("regGenre").value,
+            password: $("regPwd").value,
+          });
+          showOk("Tạo tài khoản trên CSDL Dự án 4 thành công! Đang vào MovieMatch Studio...");
+          setTimeout(() => { window.location.href = "/"; }, 650);
+        } catch (err) {
+          showErr(err.message);
+          $("regBtn").disabled = false;
+        }
+      });
+
+      $("forgotReqForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearMsg();
+        try {
+          const res = await postJson("/api/auth/forgot-password", { email: $("forgotEmail").value.trim() });
+          showOk(res.message);
+          $("resetForm").classList.remove("hidden");
+          if (res.demo_code) {
+            $("otpVal").textContent = res.demo_code;
+            $("resetCode").value = res.demo_code;
+            $("otpHintBox").classList.remove("hidden");
+          }
+        } catch (err) {
+          showErr(err.message);
+        }
+      });
+
+      $("resetForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearMsg();
+        try {
+          const email = $("forgotEmail").value.trim();
+          const res = await postJson("/api/auth/reset-password", {
+            email,
+            code: $("resetCode").value.trim(),
+            new_password: $("resetNewPwd").value,
+          });
+          $("loginEmail").value = email;
+          setMode("login");
+          showOk(res.message);
+        } catch (err) {
+          showErr(err.message);
+        }
+      });
+
+      fetch("/api/auth/config")
+        .then((r) => r.json())
+        .then((cfg) => {
+          if (cfg.coreauth_hub_url) $("hubBackLink").href = cfg.coreauth_hub_url;
+          if (cfg.db) {
+            $("dbEngineText").textContent = cfg.db.engine || "Connected";
+            $("dbHostText").textContent = cfg.db.host || "--";
+          }
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>

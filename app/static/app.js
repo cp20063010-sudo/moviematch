@@ -1956,6 +1956,28 @@
     });
   }
 
+  async function initMovieAuthHeader() {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        const chip = $("movieUserChip");
+        const label = $("movieUserLabel");
+        const logoutBtn = $("movieLogoutBtn");
+        if (label) label.textContent = data.user.full_name || data.user.email;
+        chip?.classList.remove("hidden");
+        logoutBtn?.classList.remove("hidden");
+        logoutBtn?.addEventListener("click", async () => {
+          try {
+            await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+          } catch (_) {}
+          window.location.href = "/login";
+        });
+      }
+    } catch (_) {}
+  }
+
   function init() {
     loadArtworkCache();
     state.watchlist = readJsonStorage(STORAGE.watchlist, []);
@@ -1969,6 +1991,7 @@
     const savedTheme = readJsonStorage(STORAGE.theme, "dark");
     applyTheme(savedTheme);
     bindGlobalEvents();
+    initMovieAuthHeader();
     updateTabBadges();
 
     if (state.page === "home") {

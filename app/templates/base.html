@@ -20,9 +20,9 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=5" />
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}?v=6" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
-  <script src="{{ url_for('static', path='/app.js') }}?v=5" defer></script>
+  <script src="{{ url_for('static', path='/app.js') }}?v=6" defer></script>
 </head>
 <body data-page="{% block page_id %}home{% endblock %}">
   <header class="site-header">
@@ -40,6 +40,10 @@
       </a>
 
       <div class="header-actions">
+        <span class="btn-ghost hidden" id="movieUserChip" style="cursor:default;pointer-events:none">
+          <span id="movieUserLabel">--</span>
+        </span>
+
         <button type="button" class="btn-ghost btn-lucky" id="luckyHeaderBtn" title="Mở ngẫu nhiên một bộ phim hay">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="16 3 21 3 21 8" />
@@ -67,6 +71,10 @@
           <svg id="iconMoon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
+        </button>
+
+        <button type="button" class="btn-ghost hidden" id="movieLogoutBtn" title="Đăng xuất khỏi MovieMatch Studio">
+          <span>Đăng xuất</span>
         </button>
       </div>
     </div>
